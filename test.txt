@@ -1,0 +1,72 @@
+Can you help me with specific code in creating simple fastmcp remote server in Python (Windows 11) using 
+vs code with the following two tools and resource server information:
+    - One mcp tool for adding two numbers(int) and another mcp tool for generating a random number
+    within minimum and maximum values in the range of 1 and 100,
+
+    - @mcp:resource("info:server"),
+    - commands to a) test this server b) run the remote server,
+    - put two mcp tools and remote server code in main.py for test & deployment, 
+    - suggest a way to initially deploy this remote server in freetier
+
+Please guide me about the above so that I can run the main.py successfully first before deployment. 
+
+npx @modelcontextprotocol/inspector python main.py
+
+Will the above works for  Windows 11 vs code for python?
+
+Yes, but with one caveat — **Node.js must be installed** for the `npx` command. Here's the full picture for Windows 11 + VS Code:
+
+---
+
+### ✅ Works Directly (No Node.js needed)
+
+**Terminal 1** — Run the server:
+```powershell
+.venv\Scripts\activate
+python main.py
+```
+
+**Terminal 2** — Run the test client:
+```powershell
+.venv\Scripts\activate
+python test_client.py
+```
+This is the **safest and simplest** option for Windows 11 + VS Code + Python only.
+
+---
+
+### ✅ Works if Node.js is installed
+
+Check if Node.js is already on your machine:
+```powershell
+node --version
+npx --version
+```
+
+If both return version numbers, run:
+```powershell
+npx @modelcontextprotocol/inspector@latest python main.py
+```
+Then open `http://localhost:6274` in your browser.
+
+If Node.js is **not installed**, download it from [nodejs.org](https://nodejs.org) (LTS version) and install it — then the `npx` command above will work.
+
+---
+
+### ✅ FastMCP CLI inspector (pure Python, no Node.js)
+```powershell
+fastmcp inspector main.py
+```
+Run this in a **separate terminal** — do **not** have `python main.py` running at the same time, as they'll conflict on port 8000.
+
+---
+
+### Recommended order to try on your machine:
+
+| Priority | Command | Requires |
+|---|---|---|
+| 1st | `python test_client.py` | Nothing extra |
+| 2nd | `fastmcp inspector main.py` | FastMCP v3.2.0 ✅ |
+| 3rd | `npx @modelcontextprotocol/inspector@latest python main.py` | Node.js |
+
+**Start with `python test_client.py`** — it will confirm everything works perfectly before you try the browser-based inspector.
