@@ -1,66 +1,84 @@
-import random
-from fastmcp import FastMCP
-import  json
+from mcp.server.fastmcp import FastMCP
+import os
+import sqlite3
 
-# --- Server Initialization ---
-mcp = FastMCP(
-    name="My Remote MCP Server",
-    version="1.0.0",
-)
+DB_PATH = os.path.join(os.path.dirname(__file__), "expenses.db")
+CATEGORIES_PATH = os.path.join(os.path.dirname(__file__), "categories.json")
 
+mcp = FastMCP("ExpenseTracker")
 
-# --- Resource: Server Info ---
-@mcp.resource("info://server")
-def server_info() -> str:
-    """Returns basic information about this MCP server."""
-    info = {
-        "Server Name"   : "My Remote MCP Server",
-        "Version"       : "1.0.0",
-        "Transport"     : "Streamable HTTP (remote)",
-        "Tools"         : ["add_two_numbers", "generate_random_number"],
-        "Resources"     : ["info://server"],
-        "Author"        : "Gopal"
-    }
-    return json.dumps(info, indent=4)
+def init_db():
+    with sqlite3.connect(DB_PATH) as c:
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS expenses(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                date TEXT NOT NULL,
+                amount REAL NOT NULL,
+                category TEXT NOT NULL,
+                subcategory TEXT DEFAULT '',
+                note TEXT DEFAULT ''
+            )
+        """)
 
+init_db()
 
-# --- Tool 1: Add Two Numbers ---
 @mcp.tool()
-def add_two_numbers(a: int, b: int) -> int:
-    """
-    Adds two integers and returns the result.
-
-    Args:
-        a: First integer
-        b: Second integer
-
-    Returns:
-        The sum of a and b
-    """
-    return a + b
-
-
-# --- Tool 2: Generate Random Number ---
+def add_expense(date, amount, category, subcategory="", note=""):
+    '''Add a new expense entry to the database.'''
+    with sqlite3.connect(DB_PATH) as c:
+        cur = c.execute(
+            "INSERT INTO expenses(date, amount, category, subcategory, note) VALUES (?,?,?,?,?)",
+            (date, amount, category, subcategory, note)
+        )
+        return {"status": "ok", "id": cur.lastrowid}
+    
 @mcp.tool()
-def generate_random_number(minimum: int = 1, maximum: int = 100) -> int:
-    """
-    Generates a random integer between minimum and maximum (inclusive).
+def list_expenses(start_date, end_date):
+    '''List expense entries within an inclusive date range.'''
+    with sqlite3.connect(DB_PATH) as c:
+        cur = c.execute(
+            """
+            SELECT id, date, amount, category, subcategory, note
+            FROM expenses
+            WHERE date BETWEEN ? AND ?
+            ORDER BY id ASC
+            """,
+            (start_date, end_date)
+        )
+        cols = [d[0] for d in cur.description]
+        return [dict(zip(cols, r)) for r in cur.fetchall()]
 
-    Args:
-        minimum: Lower bound (default: 1, must be >= 1)
-        maximum: Upper bound (default: 100, must be <= 100)
+@mcp.tool()
+def summarize(start_date, end_date, category=None):
+    '''Summarize expenses by category within an inclusive date range.'''
+    with sqlite3.connect(DB_PATH) as c:
+        query = (
+            """
+            SELECT category, SUM(amount) AS total_amount
+            FROM expenses
+            WHERE date BETWEEN ? AND ?
+            """
+        )
+        params = [start_date, end_date]
 
-    Returns:
-        A random integer in the range [minimum, maximum]
-    """
-    if not (1 <= minimum <= 100) or not (1 <= maximum <= 100):
-        raise ValueError("Both minimum and maximum must be between 1 and 100.")
-    if minimum > maximum:
-        raise ValueError("minimum must be less than or equal to maximum.")
-    return random.randint(minimum, maximum)
+        if category:
+            query += " AND category = ?"
+            params.append(category)
+
+        query += " GROUP BY category ORDER BY category ASC"
+
+        cur = c.execute(query, params)
+        cols = [d[0] for d in cur.description]
+        return [dict(zip(cols, r)) for r in cur.fetchall()]
+
+@mcp.resource("expense://categories", mime_type="application/json")
+def categories():
+    # Read fresh each time so you can edit the file without restarting
+    with open(CATEGORIES_PATH, "r", encoding="utf-8") as f:
+        return f.read()
 
 
 # --- Entry Point ---
 if __name__ == "__main__":
     # Run as a remote HTTP server on port 8000
-    mcp.run(transport="streamable-http", host="0.0.0.0", port=8000)
+    mcp.run(transport="streamable-http")
